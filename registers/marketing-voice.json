@@ -1011,17 +1011,6 @@
       "entity_id": "d7f86df2-b544-427f-a922-ee8d804943de",
       "scope": "brand",
       "brand_id": "7530099"
-    },
-    {
-      "revision": 15,
-      "at": "2026-11-29T13:18:27.000Z",
-      "actor": "claude-session",
-      "source": "chat",
-      "action": "add_rule",
-      "entity": "rule",
-      "entity_id": "kc-group-replies-short-plain",
-      "scope": "brand",
-      "brand_id": "7449381"
     }
   ]
 }
