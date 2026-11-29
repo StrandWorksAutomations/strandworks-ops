@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "revision": 14,
-  "updated_at": "2026-11-29T10:06:08.531Z",
+  "revision": 15,
+  "updated_at": "2026-11-29T13:18:27.000Z",
   "rules": [
     {
       "id": "shared-plain-language",
@@ -74,6 +74,15 @@
       "active": true,
       "created_at": "2026-11-29T06:15:17.177Z",
       "updated_at": "2026-11-29T06:15:17.177Z"
+    },
+    {
+      "id": "kc-group-replies-short-plain",
+      "scope": "brand",
+      "brand_id": "7449381",
+      "text": "Owner ruling, 29 Nov 2026, on Facebook group replies, after reading Antigravity's revisions of 29 reply drafts side by side: the answers were good but \"way too verbose and AI sounding\". Replies are short and plain, the way a nurse or medic types a comment, and must answer what the person asked. Write each reply from the person's whole post, not a clipped preview or one copied sentence.",
+      "active": true,
+      "created_at": "2026-11-29T13:18:27.000Z",
+      "updated_at": "2026-11-29T13:18:27.000Z"
     }
   ],
   "feedback": [
@@ -1002,6 +1011,17 @@
       "entity_id": "d7f86df2-b544-427f-a922-ee8d804943de",
       "scope": "brand",
       "brand_id": "7530099"
+    },
+    {
+      "revision": 15,
+      "at": "2026-11-29T13:18:27.000Z",
+      "actor": "claude-session",
+      "source": "chat",
+      "action": "add_rule",
+      "entity": "rule",
+      "entity_id": "kc-group-replies-short-plain",
+      "scope": "brand",
+      "brand_id": "7449381"
     }
   ]
 }
