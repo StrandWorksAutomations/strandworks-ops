@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "revision": 10,
-  "updated_at": "2026-11-02T20:11:35.859Z",
+  "revision": 11,
+  "updated_at": "2026-11-29T06:15:17.177Z",
   "rules": [
     {
       "id": "shared-plain-language",
@@ -65,6 +65,15 @@
       "active": true,
       "created_at": "2026-11-02T18:19:42Z",
       "updated_at": "2026-11-02T18:19:42Z"
+    },
+    {
+      "id": "shared-read-voice-guide-first",
+      "scope": "shared",
+      "brand_id": null,
+      "text": "Owner instruction, 29 Nov 2026: this voice guide must be adhered to. Every AI session or scheduled task that writes social media posts or replies reads the current guide first, follows it, and records the revision it used with the draft. Social copy is reviewed with the owner sentence by sentence; do not rewrite or schedule in bulk on a guess of his style.",
+      "active": true,
+      "created_at": "2026-11-29T06:15:17.177Z",
+      "updated_at": "2026-11-29T06:15:17.177Z"
     }
   ],
   "feedback": [
@@ -161,6 +170,36 @@
       "active": true,
       "created_at": "2026-11-02T20:11:35.859Z",
       "updated_at": "2026-11-02T20:11:35.859Z"
+    },
+    {
+      "id": "e058b70a-b01c-4fc4-97ee-8ac55145dcf0",
+      "brand_id": "7449381",
+      "post_id": "446072137",
+      "post_uuid": "-4646482841520486776",
+      "original_text": "Who actually posts the pay?\nShare of job postings that state a number\nRN 82%\nLPN 56%\nCNA 49%\nParamedic 36%\nEMT 34%\n23,169 postings · Checked Nov 28, 2026\nEvery job shows its pay or says it doesn't.\nkineticclinician.com/jobs",
+      "original_sha256": "e8b43cf65f70563dc2df0fd5b6e12af20dcc248ca76f4ae8a56989a52125561f",
+      "scope": "brand",
+      "flags": [],
+      "rewrite": "Which employers list salaries in the job postings?\nSalary exclusion in job postings by the numbers.\n\nAs of 11/28/2026\n\nOf the jobs currently tracked on Kinetic Clinician -\n379 of 1,044 Paramedic jobs have posted pay.\nFor EMT jobs, 332 of 974.\nNursing postings do better, with RN job postings at the top with 82% of tracked jobs having a posted salary.\n\nSalary included posts by title.\nRN 82%\nLPN 56%\nCNA 49%\nParamedic 36%\n\nKnow your value.\nPush for transparency in compensation.",
+      "note": "Owner called these lines bad: \"Who actually posts the pay? Share of job postings that state a number.\" and \"Every job shows its pay, or says it doesn't.\" The rewrite is his own wording for the pages of the short video and the percentage graphic (he listed four rows and left EMT out). Entered by a Claude session at the owner's instruction in chat on 29 Nov 2026, not through the cockpit.",
+      "active": true,
+      "created_at": "2026-11-29T06:15:17.177Z",
+      "updated_at": "2026-11-29T06:15:17.177Z"
+    },
+    {
+      "id": "c4d82867-0799-4c96-9934-ded93fc3f89a",
+      "brand_id": "7449381",
+      "post_id": "446121952",
+      "post_uuid": "-6116863972702273379",
+      "original_text": "Of 1,044 paramedic postings we track today, 379 state the pay. For EMTs it is 332 of 974. Nursing postings do better, mostly because staffing agencies publish a rate on nearly every contract.\n\nWhat does your employer do?\n\nPoll: Does your employer put pay on its job postings?",
+      "original_sha256": "79b44cb51b5eb9671a0c3bb1f8a6f900bcb5b44054a1ab9c5ed8cbff1606eae9",
+      "scope": "brand",
+      "flags": [],
+      "rewrite": "Of the jobs currently tracked on Kinetic Clinician -\n379 of 1,044 Paramedic jobs have posted pay.\nFor EMT jobs, 332 of 974.\nNursing postings do better, with RN job postings at the top with 82% of tracked jobs having a posted salary.\n\nPoll: Does your employer include the hourly rate in its job postings?",
+      "note": "Owner rewrote the body and the poll question for the 2 Dec LinkedIn poll. His terms: salaries, posted pay, posted salary, hourly rate, compensation; job titles capitalised; the source named in full; the date given as \"As of 11/28/2026\". Entered by a Claude session at the owner's instruction in chat on 29 Nov 2026, not through the cockpit.",
+      "active": true,
+      "created_at": "2026-11-29T06:15:17.177Z",
+      "updated_at": "2026-11-29T06:15:17.177Z"
     }
   ],
   "history": [
