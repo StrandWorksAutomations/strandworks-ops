@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "revision": 12,
-  "updated_at": "2026-11-29T07:09:33.619Z",
+  "revision": 13,
+  "updated_at": "2026-11-29T08:05:55.824Z",
   "rules": [
     {
       "id": "shared-plain-language",
@@ -440,6 +440,36 @@
       "active": true,
       "created_at": "2026-11-29T07:09:33.619Z",
       "updated_at": "2026-11-29T07:09:33.619Z"
+    },
+    {
+      "id": "54b79844-a11f-479e-964d-3342203c42e4",
+      "brand_id": "7449381",
+      "post_id": "446186338",
+      "post_uuid": "2428287973421498531",
+      "original_text": "See every state—and find the jobs paying more.",
+      "original_sha256": "58ab947d25b0eb37a2d59dc9341bd801eeffb81cfcfa7c124f53130d214c1cec",
+      "scope": "brand",
+      "flags": [],
+      "rewrite": "1. Choose the states you want to work in.\n2. Sort by highest paying.\n3. Compare compensation and cost of living.",
+      "note": "Owner replaced the end card of the EMT starting-pay video with three numbered steps (his own wording, in chat, 29 Nov 2026, from a screenshot of the video). The same end card on the paramedic video was replaced with it. He writes instructions as short numbered steps and says \"compensation\" and \"highest paying\". A doubled full stop in his message was reduced to one. Entered by a Claude session, not through the cockpit.",
+      "active": true,
+      "created_at": "2026-11-29T08:05:55.824Z",
+      "updated_at": "2026-11-29T08:05:55.824Z"
+    },
+    {
+      "id": "a86bf35f-1c3d-4072-870d-0130136f3cdd",
+      "brand_id": "7449381",
+      "post_id": "446186363",
+      "post_uuid": "-1934033753220559975",
+      "original_text": "A weekly number hides the hours.\nCompare two offers hour for hour.",
+      "original_sha256": "e49f5356017e0554967b0091c21c67cb1a5dadadf9b896b35af30263a527497a",
+      "scope": "brand",
+      "flags": [],
+      "rewrite": "Don't let a weekly pay rate disguise poor hourly compensation.\nCompare hourly rate, per diem, housing costs, and taxes between multiple jobs at one time.",
+      "note": "Owner replaced the end card of the travel RN weekly-pay video (his own wording, in chat, 29 Nov 2026, from a screenshot of the video). He names what is compared: hourly rate, per diem, housing costs, taxes. A stray comma after \"disguise\" in his message was left out. Entered by a Claude session, not through the cockpit.",
+      "active": true,
+      "created_at": "2026-11-29T08:05:55.824Z",
+      "updated_at": "2026-11-29T08:05:55.824Z"
     }
   ],
   "history": [
