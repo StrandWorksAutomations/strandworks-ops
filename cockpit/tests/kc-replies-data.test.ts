@@ -4,7 +4,7 @@ const rest = vi.hoisted(() => ({ sbSelect: vi.fn(), sbInsert: vi.fn(), sbUpdate:
 vi.mock("server-only", () => ({}));
 vi.mock("../src/lib/supabase-rest", () => rest);
 import { queueReplyAction } from "../src/lib/kc-replies-data";
-import { KINETIC_PAGE_ID, ReplyAccessError } from "../src/lib/kc-replies";
+import { KINETIC_PAGE_ID, pendingDecision, ReplyAccessError, validateReplyAction } from "../src/lib/kc-replies";
 
 const id = "0123456789abcdef01234567";
 const groupReply = { source_kind: "public_group", source_url: "https://www.facebook.com/groups/1/posts/2/" };
@@ -14,6 +14,17 @@ const access = { status: "ready", actor_id: KINETIC_PAGE_ID, checked_at: new Dat
 beforeEach(() => vi.clearAllMocks());
 
 describe("reply actions enforce Page access on the server", () => {
+  it("persists a deleted-post dismissal and closes the card when the queue is read again", async () => {
+    const request = { id, action: "dismiss", revision: 1, reason: "Post was deleted" };
+    const parsed = validateReplyAction(request);
+    if (!parsed.ok) throw new Error(parsed.error);
+    await queueReplyAction(parsed.value);
+    expect(rest.sbSelect).not.toHaveBeenCalled();
+    const [table, row] = rest.sbInsert.mock.calls[0];
+    expect(table).toBe("kc_fb_reply_actions");
+    expect(row).toMatchObject({ item_id: id, action: "dismiss", base_revision: 1, reason: "Post was deleted" });
+    expect(pendingDecision([{ ...row, applied_at: null }], id)).toBe("closed");
+  });
   it.each(["approve", "posted"] as const)("blocks %s for personal-only or unchecked groups without queueing", async (kind) => {
     rest.sbSelect.mockResolvedValueOnce([groupReply]).mockResolvedValueOnce([{ id: "1", stats: {} }]);
     await expect(queueReplyAction({ ...action, action: kind })).rejects.toBeInstanceOf(ReplyAccessError);

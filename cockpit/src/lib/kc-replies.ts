@@ -88,8 +88,7 @@ export const REPLY_COLUMNS =
   "id,revision,status,source_kind,source_name,source_url,title,post_text,context,topic,draft,approved_draft,promotion,job_links,evidence,delivery_state,created_at,synced_at,kind,snoozed_until,results,summary";
 
 export const REPLY_ACTIONS = ["save", "approve", "posted", "dismiss", "snooze"] as const;
-/** One-tap dismiss reasons; the drafter is told which ones keep coming up. */
-export const DISMISS_REASONS = ["No real match", "Wrong facts", "Already answered", "Bad tone", "Not worth it"] as const;
+export const DISMISS_REASONS = ["No real match", "Wrong facts", "Already answered", "Post was deleted", "Bad tone", "Not worth it"] as const;
 export const SNOOZE_HOURS = [24, 72] as const;
 /** The Kinetic Clinician Page, where the weekly post is pasted by hand. */
 export const PAGE_URL = "https://www.facebook.com/61595378964295";

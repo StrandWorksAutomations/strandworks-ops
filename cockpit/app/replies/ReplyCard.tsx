@@ -122,7 +122,7 @@ export function ReplyCard({ reply, pageAccess, linkRule = { policy: "unknown", n
       )}
       {!finished && asking ? (
         <div className="reply-reasons" role="group" aria-label="Why dismiss it?">
-          <span className="meta">Why? The drafter learns from this.</span>
+          <span className="meta">Why dismiss this reply?</span>
           {DISMISS_REASONS.map((r) => <button key={r} className="chip" disabled={busy} onClick={() => close("dismiss", { reason: r })}>{r}</button>)}
           <button className="chip" disabled={busy} onClick={() => close("dismiss")}>Skip</button>
         </div>
