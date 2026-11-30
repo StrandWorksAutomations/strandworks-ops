@@ -60,19 +60,27 @@ export function ReplyCard({ reply, pageAccess, linkRule = { policy: "unknown", n
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const [contextChecked, setContextChecked] = useState(false);
+  const needsContextCheck = reply.status === "needs_context" && reply.results?.selected_by_owner === true;
+  const awaitingContext = needsContextCheck && !contextChecked;
   const manual = isManual(reply);
   const pageReady = !manual || pageAccessReady(pageAccess, facebookGroupId(reply.source_url), groupAliases);
   const approved = approvedText !== null;
   const edited = draft.trim() !== (approvedText ?? savedText).trim();
   const finished = reply.status === "posted" || reply.status === "dismissed" || !!reply.delivery_state;
   const linkIssue = manual ? approvalLinkIssue(draft, linkRule.policy) : null;
+  function changeDraft(text: string) {
+    setDraft(text);
+    if (needsContextCheck) setContextChecked(false);
+  }
 
   async function act(action: ReplyActionKind, extra: { reason?: string; hours?: number; checkOnly?: boolean } = {}): Promise<boolean> {
     setBusy(true);
     setError(null);
     const res = await fetch("/api/replies", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: reply.id, action, revision: reply.revision, ...extra, ...(action === "save" || action === "approve" ? { draft } : {}) }),
+      body: JSON.stringify({ id: reply.id, action, revision: reply.revision, ...extra, ...(action === "save" || action === "approve" ? { draft,
+        ...(needsContextCheck && contextChecked ? { reason: "context_reviewed" } : {}) } : {}) }),
     }).catch(() => null);
     const json = (await res?.json().catch(() => ({}))) as { error?: string } | undefined;
     setBusy(false);
@@ -81,7 +89,7 @@ export function ReplyCard({ reply, pageAccess, linkRule = { policy: "unknown", n
   }
 
   async function approve(checkOnly = false) {
-    if (!pageReady || !!linkIssue) return;
+    if (!pageReady || !!linkIssue || awaitingContext) return;
     const text = draft.trim();
     setDone(null);
     if (manual) {
@@ -141,8 +149,10 @@ export function ReplyCard({ reply, pageAccess, linkRule = { policy: "unknown", n
       </p> : null}
       <label className="meta reply-label" htmlFor={`draft-${reply.id}`}>{approved && !edited ? "Approved reply" : "Suggested reply"}</label>
       <textarea ref={field} id={`draft-${reply.id}`} className="answer-input reply-draft" value={draft} maxLength={DRAFT_MAX} rows={7}
-        readOnly={finished || busy} onChange={(e) => setDraft(e.target.value)} />
-      <JobLinks reply={reply} controls={{ draft, onDraftChange: setDraft, disabled: finished || busy, group: manual }} />
+        readOnly={finished || busy} onChange={(e) => changeDraft(e.target.value)} />
+      <JobLinks reply={reply} controls={{ draft, onDraftChange: changeDraft, disabled: finished || busy, group: manual }} />
+      {needsContextCheck && <label className="reply-label"><input type="checkbox" checked={contextChecked} disabled={busy || !draft.trim()}
+        onChange={(event) => setContextChecked(event.target.checked)} /> I checked the original post and the facts in this reply.</label>}
       {linkIssue && <p className="meta" role="status">{linkIssue}</p>}
       {reply.evidence.length ? (
         <details><summary className="meta">Facts given to the drafter ({reply.evidence.length})</summary>
@@ -153,12 +163,12 @@ export function ReplyCard({ reply, pageAccess, linkRule = { policy: "unknown", n
       {finished ? null : (
         <div className="confirm-row">
           {approved && !edited ? <>
-            {manual ? <button className="token-btn" disabled={busy || !pageReady || !!linkIssue} onClick={() => approve(true)}>Copy and open again</button> : null}
+            {manual ? <button className="token-btn" disabled={busy || !pageReady || !!linkIssue || awaitingContext} onClick={() => approve(true)}>Copy and open again</button> : null}
             {manual ? postedButton
               : <span className="meta">Sends from the Page automatically.</span>}
           </> : <>
-            <button className="token-btn approve" disabled={busy || !draft.trim() || !pageReady || !!linkIssue} onClick={() => approve()}>{manual ? "Approve, copy and open post" : edited ? "Save and approve" : "Approve"}</button>
-            {edited ? <button className="token-btn" disabled={busy} onClick={() => act("save").then((ok) => { if (ok) { setSavedText(draft.trim()); setApprovedText(null); setDone("Edit saved."); } })}>Save edit</button> : null}
+            <button className="token-btn approve" disabled={busy || !draft.trim() || !pageReady || !!linkIssue || awaitingContext} onClick={() => approve()}>{manual ? "Approve, copy and open post" : edited ? "Save and approve" : "Approve"}</button>
+            {edited ? <button className="token-btn" disabled={busy || awaitingContext} onClick={() => act("save").then((ok) => { if (ok) { setSavedText(draft.trim()); setApprovedText(null); setDone("Edit saved."); } })}>Save edit</button> : null}
           </>}
           {dismissButton}
           <TrainVoiceButton itemId={reply.id} />

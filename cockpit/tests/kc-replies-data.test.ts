@@ -50,6 +50,16 @@ describe("reply actions enforce Page access on the server", () => {
     await queueReplyAction({ ...action, action: "posted" });
     expect(rest.sbInsert).toHaveBeenCalledWith("kc_fb_reply_actions", expect.objectContaining({ action: "posted" }));
   });
+  it("requires explicit context review on a manually selected post before approving or copying", async () => {
+    const selected = { ...groupReply, status: "needs_context", results: { ...groupReply.results, selected_by_owner: true } };
+    vi.mocked(rest.sbSelect).mockResolvedValueOnce([selected]);
+    await expect(queueReplyAction(action, true)).rejects.toThrow("Check the original post");
+    const parsed = validateReplyAction({ ...action, reason: "context_reviewed" });
+    if (!parsed.ok) throw new Error(parsed.error);
+    rest.sbSelect.mockResolvedValueOnce([selected]).mockResolvedValueOnce([{ id: "1", stats: { page_access: access } }]).mockResolvedValueOnce([]);
+    await queueReplyAction(parsed.value);
+    expect(rest.sbInsert).toHaveBeenCalledWith("kc_fb_reply_actions", expect.objectContaining({ item_id: id, action: "approve", reason: "context_reviewed" }));
+  });
   it("rechecks repeat copies without inserting a second approval and refuses changed revisions", async () => {
     rest.sbSelect.mockResolvedValueOnce([groupReply]).mockResolvedValueOnce([{ id: "1", stats: { page_access: access } }]);
     await queueReplyAction(action, true);

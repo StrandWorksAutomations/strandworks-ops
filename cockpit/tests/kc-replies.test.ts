@@ -5,9 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 vi.stubGlobal("React", React);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("../src/lib/kc-replies-data", () => ({ fetchReplies: vi.fn() }));
+vi.mock("../src/lib/kc-flag-review-data", () => ({ loadAddedForChecking: vi.fn(async () => ({ cards: [], next: null })) }));
 vi.mock("../app/replies/ReplyStats", () => ({ ReplyStats: () => null }));
 import { KINETIC_PAGE_ID, PUBLIC_5K_TARGET_CAMPAIGN, defaultGroupScope, facebookGroupId, filterGroups, groupFilterCounts, groupReplyAgeIssue, groupsInScope, latestJoinLimit, pageAccessLabel, pageAccessReady, pendingDecision, publicGroupTarget, replyGroupIds, replyPageAccess, resultLine, safeLinks, snoozedUntil, validateGroupJoined, validatePagePostAction, validateReplyAction, type KcGroup, type KcGroupTarget, type KcPageAccess, type KcReply } from "../src/lib/kc-replies";
 import { fetchReplies } from "../src/lib/kc-replies-data";
+import { loadAddedForChecking } from "../src/lib/kc-flag-review-data";
 import RepliesPage from "../app/replies/page";
 import { copyAfterApproval, JobLinks, ReplyCard } from "../app/replies/ReplyCard";
 import { GroupsPanel } from "../app/replies/GroupsPanel";
@@ -84,7 +86,16 @@ describe("Facebook source age", () => {
       row("Expired draft", cutoff, { results: { ...result, source_freshness: "stale", posted_at: recent } }),
       row("Undated draft", null), row("Earlier approval", null, { status: "approved" }), row("Previous actual post", null, { status: "posted" }),
     ], actions: [], groups: [{ id: "1", name: "Group", lane: "", status: "joined", url: readyAccess.proof_url, meta: "", stats: { page_access: readyAccess } }], pagePosts: [] });
+    const heldFlag = { id, flagged_at: recent, source_posted_at: null, source_name: "EMS forum", source_url: "https://www.facebook.com/groups/1/posts/7/",
+      post_text: "Earlier question I chose.", intent: "job", bot_reason: "Date unclear.", bot_recommendation: "skip" as const };
+    const recorded = { decision: "add" as const, notes: "", decided_at: recent, applied_at: recent, result: "Held because the post date is unknown." };
+    vi.mocked(loadAddedForChecking).mockResolvedValueOnce({ cards: [{ post: heldFlag, review: recorded },
+      { post: { ...heldFlag, id: "Older live post", post_text: "Duplicate selected copy" }, review: recorded }], next: null });
     const html = renderToStaticMarkup(await RepliesPage());
+    expect(html).toContain("Review flagged posts");
+    expect(html).toContain(heldFlag.post_text);
+    expect(html).toContain(recorded.result);
+    expect(html).not.toContain("Duplicate selected copy");
     expect(html).toContain("2 ready to review");
     expect(html.indexOf("Recent incoming comment")).toBeLessThan(html.indexOf("Older live post"));
     expect(html).toContain("Facebook comment ·");

@@ -30,6 +30,9 @@ export async function queueReplyAction(v: ReplyActionInput, checkOnly = false): 
     if (v.action === "approve" && reply.source_kind === "public_group") {
       const ageIssue = groupReplyAgeIssue(reply);
       if (ageIssue) throw new ReplyAccessError(ageIssue);
+      if (reply.status === "needs_context" && reply.results?.selected_by_owner && v.reason !== "context_reviewed") {
+        throw new ReplyAccessError("Check the original post and confirm the details of your answer first.");
+      }
       if (reply.revision !== v.revision || !["needs_review", "needs_context", "approved"].includes(reply.status) || reply.delivery_state) {
         throw new ReplyAccessError("This reply has changed. Refresh the page before approving it.");
       }

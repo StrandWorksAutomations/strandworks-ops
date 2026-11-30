@@ -41,7 +41,7 @@ type SourceTiming = {
   source_expires_at?: string | null;
 };
 /** The source post/comment timing and the results of rechecking the Page's own reply. */
-export type KcResults = SourceTiming & { checks: number; checked_at: string; found: boolean; gone: boolean; reactions: number; replies: number; page_access?: KcPageAccess; prepared_reply?: string | null; posted_at?: string | null };
+export type KcResults = SourceTiming & { checks: number; checked_at: string; found: boolean; gone: boolean; reactions: number; replies: number; page_access?: KcPageAccess; prepared_reply?: string | null; posted_at?: string | null; selected_by_owner?: boolean };
 
 const GROUP_REPLY_WINDOW = 120 * 3600_000;
 type ReplyTiming = Pick<KcReply, "source_kind" | "created_at"> & { results: SourceTiming | null };
@@ -164,7 +164,7 @@ export function validateReplyAction(raw: unknown, now = Date.now()): Result<Repl
   const draft = typeof r.draft === "string" ? r.draft.trim() : "";
   if (!draft) return { ok: false, error: "The reply is empty." };
   if (draft.length > DRAFT_MAX) return { ok: false, error: `The reply is too long (${DRAFT_MAX} characters).` };
-  return { ok: true, value: { ...value, draft } };
+  return { ok: true, value: { ...value, draft, ...(r.reason === "context_reviewed" ? { reason: "context_reviewed" } : {}) } };
 }
 
 /** Only https links are rendered; anything else in a synced row is dropped. */
