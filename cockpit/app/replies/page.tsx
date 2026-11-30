@@ -1,6 +1,6 @@
 import { Chrome } from "../components/Chrome";
 import { fetchReplies } from "@/lib/kc-replies-data";
-import { PAGE_URL, facebookGroupId, isManual, pageAccessReady, pendingDecision, pendingReplyEdit, replyGroupIds, replyPageAccess, replyLinkRule, resultLine, snoozedUntil } from "@/lib/kc-replies";
+import { PAGE_URL, facebookGroupId, groupReplyAgeIssue, isManual, pageAccessReady, pendingDecision, pendingReplyEdit, replyGroupIds, replyPageAccess, replyLinkRule, replySourceOrder, resultLine, snoozedUntil, type KcReply } from "@/lib/kc-replies";
 import { OWNER_TIME_ZONE } from "@/lib/owner-loop";
 import { ReplyCard } from "./ReplyCard";
 import { PagePostCard } from "./PagePostCard";
@@ -14,8 +14,18 @@ export const metadata = { title: "Replies — Strandworks Cockpit" };
 const ACTION_LABEL: Record<string, string> = { save: "save edit", approve: "approve", posted: "mark posted", dismiss: "dismiss", snooze: "snooze" };
 
 function when(iso: string | null): string {
-  if (!iso) return "";
+  if (!iso || !Number.isFinite(Date.parse(iso))) return "";
   return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: OWNER_TIME_ZONE }) + " ET";
+}
+
+function sourceTime(reply: KcReply): string {
+  if (reply.source_kind !== "public_group") return when(reply.created_at);
+  const published = when(reply.results?.source_published_at ?? null);
+  if (published) return `${reply.kind === "follow_up" ? "Facebook comment" : "Facebook post"} · ${published}`;
+  const deadline = when(reply.results?.source_expires_at ?? null);
+  if (deadline) return `Review before ${deadline}`;
+  const firstSeen = when(reply.created_at);
+  return firstSeen ? `First seen · ${firstSeen}` : "Post date unavailable";
 }
 
 export default async function RepliesPage() {
@@ -29,12 +39,15 @@ export default async function RepliesPage() {
     </Chrome>;
   }
   const decided = (id: string) => pendingDecision(data.actions, id);
-  const live = data.replies.filter((r) => ["needs_review", "needs_context", "approved"].includes(r.status) && !r.delivery_state && decided(r.id) !== "closed");
+  const now = Date.now();
+  const unresolved = data.replies.filter((r) => ["needs_review", "needs_context", "approved"].includes(r.status) && !r.delivery_state && decided(r.id) !== "closed");
+  const live = unresolved.filter((r) => !groupReplyAgeIssue(r, now)).sort((a, b) => replySourceOrder(b) - replySourceOrder(a));
+  const toConfirm = unresolved.filter((r) => !live.includes(r) && (r.status === "approved" || decided(r.id) === "approved"));
   const later = live.filter((r) => snoozedUntil(r, data.actions));
   const open = live.filter((r) => !later.includes(r));
   const usable = open.filter((r) => !isManual(r) || pageAccessReady(replyPageAccess(r, data.groups), facebookGroupId(r.source_url), replyGroupIds(r, data.groups)));
   const blocked = open.filter((r) => !usable.includes(r));
-  const done = data.replies.filter((r) => !live.includes(r));
+  const done = data.replies.filter((r) => !unresolved.includes(r));
   const weekly = data.pagePosts.find((p) => p.status === "draft" || p.status === "approved");
   const waiting = (id: string) => data.actions.filter((a) => a.item_id === id && !a.applied_at).map((a) => ACTION_LABEL[a.action]).join(", ") || null;
   const closedAs = (id: string) => data.actions.some((a) => a.item_id === id && !a.applied_at && a.action === "posted") ? "posted" : "dismissed";
@@ -52,15 +65,20 @@ export default async function RepliesPage() {
         <div className="section-head"><h2>Waiting for you</h2><div className="reply-tools"><a href="#reply-statistics-heading">Reply statistics</a><TrainVoiceButton /></div></div>
         <p className="meta">Group replies are posted by hand. Before pasting, use Facebook’s account picture → See all profiles → <a href={PAGE_URL} target="_blank" rel="noopener noreferrer">Kinetic Clinician</a>. The comment box must show the Page’s name.</p>
         {usable.length === 0 ? <p className="meta card">No replies ready to post as Kinetic Clinician. {blocked.length ? "Replies held for group access are below." : "The group scan is scheduled at 8am, 1pm and 7pm."}</p>
-          : usable.map((r) => <ReplyCard key={`${r.id}-${r.revision}`} reply={r} pageAccess={replyPageAccess(r, data.groups)} linkRule={replyLinkRule(r, data.groups)} groupAliases={replyGroupIds(r, data.groups)} pendingEdit={pendingReplyEdit(data.actions, r)} waiting={waiting(r.id)} lastResult={lastResult(r.id)} received={when(r.created_at)} />)}
+          : usable.map((r) => <ReplyCard key={`${r.id}-${r.revision}`} reply={r} pageAccess={replyPageAccess(r, data.groups)} linkRule={replyLinkRule(r, data.groups)} groupAliases={replyGroupIds(r, data.groups)} pendingEdit={pendingReplyEdit(data.actions, r)} waiting={waiting(r.id)} lastResult={lastResult(r.id)} received={sourceTime(r)} />)}
         {later.length ? <details className="card">
           <summary className="meta">Snoozed ({later.length})</summary>
           <ul className="share-history">{later.map((r) => <li key={r.id}>{r.title} <span className="meta"> · back {when(snoozedUntil(r, data.actions))}</span>{" "}<TrainVoiceButton itemId={r.id} /></li>)}</ul>
         </details> : null}
       </section>
+      {toConfirm.length ? <details className="card">
+        <summary>Confirm earlier replies ({toConfirm.length})</summary>
+        <p className="meta">These approved drafts have left the review window. If you posted one, record it here.</p>
+        {toConfirm.map((r) => <ReplyCard key={`${r.id}-${r.revision}`} reply={r} pageAccess={replyPageAccess(r, data.groups)} groupAliases={replyGroupIds(r, data.groups)} confirmationOnly pendingEdit={pendingReplyEdit(data.actions, r)} waiting={waiting(r.id)} lastResult={lastResult(r.id)} received={sourceTime(r)} />)}
+      </details> : null}
       {blocked.length ? <section className="section">
         <div className="section-head"><h2>Held for Page access ({blocked.length})</h2><span className="meta">drafts preserved until Kinetic Clinician can comment</span></div>
-        {blocked.map((r) => <ReplyCard key={`${r.id}-${r.revision}`} reply={r} pageAccess={replyPageAccess(r, data.groups)} linkRule={replyLinkRule(r, data.groups)} groupAliases={replyGroupIds(r, data.groups)} pendingEdit={pendingReplyEdit(data.actions, r)} waiting={waiting(r.id)} lastResult={lastResult(r.id)} received={when(r.created_at)} />)}
+        {blocked.map((r) => <ReplyCard key={`${r.id}-${r.revision}`} reply={r} pageAccess={replyPageAccess(r, data.groups)} linkRule={replyLinkRule(r, data.groups)} groupAliases={replyGroupIds(r, data.groups)} pendingEdit={pendingReplyEdit(data.actions, r)} waiting={waiting(r.id)} lastResult={lastResult(r.id)} received={sourceTime(r)} />)}
       </section> : null}
       {weekly ? <section className="section">
         <div className="section-head"><h2>Weekly Page post</h2><span className="meta">best-paid jobs posted in the last 7 days</span></div>

@@ -25,7 +25,30 @@ export function copyAndOpen(field: HTMLTextAreaElement | null, text: string, url
   return copied || !!navigator.clipboard;
 }
 
-export function ReplyCard({ reply, pageAccess, linkRule = { policy: "unknown", note: "", checked: "" }, groupAliases = [], pendingEdit = null, waiting, lastResult, received }: { reply: KcReply; pageAccess?: KcPageAccess | null; linkRule?: ReplyLinkRule; groupAliases?: string[]; pendingEdit?: PendingReplyEdit | null; waiting: string | null; lastResult: string | null; received: string }) {
+/** Reserve a tab during the click. The server checks the current source before any text or URL leaves this page. */
+export async function copyAfterApproval(text: string, url: string, approve: () => Promise<boolean>): Promise<string | null> {
+  const tab = window.open("about:blank", "_blank");
+  if (tab) tab.opener = null;
+  if (!await approve().catch(() => false)) {
+    tab?.close();
+    return null;
+  }
+  try {
+    const clipboard = tab && !tab.closed && tab.document.hasFocus() ? tab.navigator.clipboard : navigator.clipboard;
+    await clipboard.writeText(text);
+  } catch {
+    tab?.close();
+    return "Select and copy the approved reply, then use “Open the post on Facebook”.";
+  }
+  if (!tab || tab.closed) return "Copied. Use “Open the post on Facebook” to continue.";
+  const link = tab.document.createElement("a");
+  link.href = url;
+  link.rel = "noreferrer";
+  link.click();
+  return "Copied and opened the post. Confirm the comment box says Kinetic Clinician before pasting.";
+}
+
+export function ReplyCard({ reply, pageAccess, linkRule = { policy: "unknown", note: "", checked: "" }, groupAliases = [], pendingEdit = null, waiting, lastResult, received, confirmationOnly = false }: { reply: KcReply; pageAccess?: KcPageAccess | null; linkRule?: ReplyLinkRule; groupAliases?: string[]; pendingEdit?: PendingReplyEdit | null; waiting: string | null; lastResult: string | null; received: string; confirmationOnly?: boolean }) {
   const router = useRouter();
   const field = useRef<HTMLTextAreaElement>(null);
   const initialDraft = pendingEdit?.draft ?? reply.approved_draft ?? reply.draft;
@@ -44,7 +67,7 @@ export function ReplyCard({ reply, pageAccess, linkRule = { policy: "unknown", n
   const finished = reply.status === "posted" || reply.status === "dismissed" || !!reply.delivery_state;
   const linkIssue = manual ? approvalLinkIssue(draft, linkRule.policy) : null;
 
-  async function act(action: ReplyActionKind, extra: { reason?: string; hours?: number } = {}): Promise<boolean> {
+  async function act(action: ReplyActionKind, extra: { reason?: string; hours?: number; checkOnly?: boolean } = {}): Promise<boolean> {
     setBusy(true);
     setError(null);
     const res = await fetch("/api/replies", {
@@ -57,16 +80,19 @@ export function ReplyCard({ reply, pageAccess, linkRule = { policy: "unknown", n
     return true;
   }
 
-  async function approve() {
+  async function approve(checkOnly = false) {
     if (!pageReady || !!linkIssue) return;
     const text = draft.trim();
+    setDone(null);
     if (manual) {
-      const copied = copyAndOpen(field.current, text, reply.source_url);
-      setDone(copied ? "Copied and opened the post. Confirm the comment box says Kinetic Clinician, paste the reply, then tap “I posted as Kinetic Clinician”." : "Opened the post. Copy failed; select the reply and copy it.");
+      const message = await copyAfterApproval(text, reply.source_url, () => act("approve", { checkOnly }));
+      if (!message) return;
+      setDone(message);
+    } else {
+      if (!await act("approve")) return;
+      setDone("Approved. The Page sends it within 15 minutes.");
     }
-    if (!(await act("approve"))) { setDone(null); return; }
     setApprovedText(text);
-    if (!manual) setDone("Approved. The Page sends it within 15 minutes.");
   }
 
   async function close(action: "dismiss" | "posted" | "snooze", extra: { reason?: string; hours?: number } = {}) {
@@ -74,6 +100,24 @@ export function ReplyCard({ reply, pageAccess, linkRule = { policy: "unknown", n
   }
 
   if (gone) return null;
+
+  const dismissButton = <button className="token-btn halt" disabled={busy} aria-expanded={asking} onClick={() => setAsking(!asking)}>Dismiss</button>;
+  const reasons = asking ? <div className="reply-reasons" role="group" aria-label="Why dismiss it?">
+    <span className="meta">Why dismiss this reply?</span>
+    {DISMISS_REASONS.map((r) => <button key={r} className="chip" disabled={busy} onClick={() => close("dismiss", { reason: r })}>{r}</button>)}
+    <button className="chip" disabled={busy} onClick={() => close("dismiss")}>Skip</button>
+  </div> : null;
+  const postedButton = <button className="token-btn approve" disabled={busy || !pageReady} onClick={() => close("posted")}>I posted as Kinetic Clinician</button>;
+
+  if (confirmationOnly) return <article className="card share-card" id={reply.id}>
+    <strong>{reply.title || reply.post_text}</strong>
+    <p className="meta">{reply.source_name} · {received}</p>
+    <blockquote className="reply-post">{initialDraft}</blockquote>
+    {!pageReady && <p className="error-text">{pageAccessLabel(pageAccess)}</p>}
+    <div className="confirm-row">{postedButton}{dismissButton}</div>
+    {reasons}
+    {error && <p className="error-text" role="alert">{error}</p>}
+  </article>;
 
   return (
     <article className="card share-card" id={reply.id}>
@@ -109,24 +153,18 @@ export function ReplyCard({ reply, pageAccess, linkRule = { policy: "unknown", n
       {finished ? null : (
         <div className="confirm-row">
           {approved && !edited ? <>
-            {manual ? <button className="token-btn" disabled={busy || !pageReady || !!linkIssue} onClick={() => setDone(copyAndOpen(field.current, approvedText ?? draft, reply.source_url) ? "Copied and opened the post. Confirm the comment box says Kinetic Clinician." : "Opened the post. Copy failed; select the reply and copy it.")}>Copy and open again</button> : null}
-            {manual ? <button className="token-btn approve" disabled={busy || !pageReady} onClick={() => close("posted")}>I posted as Kinetic Clinician</button>
+            {manual ? <button className="token-btn" disabled={busy || !pageReady || !!linkIssue} onClick={() => approve(true)}>Copy and open again</button> : null}
+            {manual ? postedButton
               : <span className="meta">Sends from the Page automatically.</span>}
           </> : <>
-            <button className="token-btn approve" disabled={busy || !draft.trim() || !pageReady || !!linkIssue} onClick={approve}>{manual ? "Approve, copy and open post" : edited ? "Save and approve" : "Approve"}</button>
+            <button className="token-btn approve" disabled={busy || !draft.trim() || !pageReady || !!linkIssue} onClick={() => approve()}>{manual ? "Approve, copy and open post" : edited ? "Save and approve" : "Approve"}</button>
             {edited ? <button className="token-btn" disabled={busy} onClick={() => act("save").then((ok) => { if (ok) { setSavedText(draft.trim()); setApprovedText(null); setDone("Edit saved."); } })}>Save edit</button> : null}
           </>}
-          <button className="token-btn halt" disabled={busy} aria-expanded={asking} onClick={() => setAsking(!asking)}>Dismiss</button>
+          {dismissButton}
           <TrainVoiceButton itemId={reply.id} />
         </div>
       )}
-      {!finished && asking ? (
-        <div className="reply-reasons" role="group" aria-label="Why dismiss it?">
-          <span className="meta">Why dismiss this reply?</span>
-          {DISMISS_REASONS.map((r) => <button key={r} className="chip" disabled={busy} onClick={() => close("dismiss", { reason: r })}>{r}</button>)}
-          <button className="chip" disabled={busy} onClick={() => close("dismiss")}>Skip</button>
-        </div>
-      ) : null}
+      {!finished && reasons}
       {finished ? null : (
         <div className="reply-reasons">
           {SNOOZE_HOURS.map((h) => <button key={h} className="chip" disabled={busy} onClick={() => close("snooze", { hours: h })}>Snooze {h === 24 ? "a day" : `${h / 24} days`}</button>)}

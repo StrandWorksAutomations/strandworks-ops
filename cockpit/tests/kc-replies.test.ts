@@ -4,12 +4,101 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.stubGlobal("React", React);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-import { KINETIC_PAGE_ID, PUBLIC_5K_TARGET_CAMPAIGN, defaultGroupScope, facebookGroupId, filterGroups, groupFilterCounts, groupsInScope, latestJoinLimit, pageAccessLabel, pageAccessReady, pendingDecision, publicGroupTarget, replyGroupIds, replyPageAccess, resultLine, safeLinks, snoozedUntil, validateGroupJoined, validatePagePostAction, validateReplyAction, type KcGroup, type KcGroupTarget, type KcPageAccess, type KcReply } from "../src/lib/kc-replies";
-import { JobLinks, ReplyCard } from "../app/replies/ReplyCard";
+vi.mock("../src/lib/kc-replies-data", () => ({ fetchReplies: vi.fn() }));
+vi.mock("../app/replies/ReplyStats", () => ({ ReplyStats: () => null }));
+import { KINETIC_PAGE_ID, PUBLIC_5K_TARGET_CAMPAIGN, defaultGroupScope, facebookGroupId, filterGroups, groupFilterCounts, groupReplyAgeIssue, groupsInScope, latestJoinLimit, pageAccessLabel, pageAccessReady, pendingDecision, publicGroupTarget, replyGroupIds, replyPageAccess, resultLine, safeLinks, snoozedUntil, validateGroupJoined, validatePagePostAction, validateReplyAction, type KcGroup, type KcGroupTarget, type KcPageAccess, type KcReply } from "../src/lib/kc-replies";
+import { fetchReplies } from "../src/lib/kc-replies-data";
+import RepliesPage from "../app/replies/page";
+import { copyAfterApproval, JobLinks, ReplyCard } from "../app/replies/ReplyCard";
 import { GroupsPanel } from "../app/replies/GroupsPanel";
 
 const id = "0123456789abcdef01234567";
 const readyAccess: KcPageAccess = { status: "ready", actor_id: KINETIC_PAGE_ID, checked_at: new Date().toISOString(), proof_url: "https://www.facebook.com/groups/1/posts/2/", composer_label: "Comment as Kinetic Clinician", note: "Comment box showed Kinetic Clinician." };
+
+describe("Facebook source age", () => {
+  const now = Date.parse("2026-11-30T15:00:00Z");
+  const cutoff = "2026-11-25T15:00:00Z";
+  const group = { source_kind: "public_group" as const, created_at: null };
+  it("expires at exactly 120 hours and handles relative timestamps conservatively", () => {
+    const exact = { ...group, results: { source_published_at: cutoff } };
+    expect(groupReplyAgeIssue(exact, now - 1)).toBeNull();
+    expect(groupReplyAgeIssue(exact, now)).toContain("at least five days");
+    const relative = { ...group, results: { source_freshness: "recent" as const, source_expires_at: new Date(now).toISOString() } };
+    expect(groupReplyAgeIssue(relative, now - 1)).toBeNull();
+    expect(groupReplyAgeIssue(relative, now)).toContain("cannot confirm");
+  });
+  it("uses first capture only to prove old age and holds unknown or invalid timestamps", () => {
+    expect(groupReplyAgeIssue({ ...group, created_at: cutoff, results: null }, now)).toContain("at least five days");
+    expect(groupReplyAgeIssue({ ...group, created_at: new Date(now).toISOString(), results: null }, now)).toContain("cannot confirm");
+    for (const results of [{ source_published_at: "2026-12-01T01:00:00Z" }, { source_published_at: "not a date" },
+      { source_published_at: "2026-11-30" }, { source_freshness: "unknown" as const, source_expires_at: "2026-12-01T00:00:00Z" }]) {
+      expect(groupReplyAgeIssue({ ...group, results }, now)).toContain("cannot confirm");
+    }
+    for (const source_kind of ["owned_page", "owner_supplied"] as const) {
+      expect(groupReplyAgeIssue({ source_kind, created_at: cutoff, results: null }, now)).toBeNull();
+    }
+  });
+
+  it("waits for server approval before copying or navigating and closes the empty tab on refusal", async () => {
+    const link = { href: "", rel: "", click: vi.fn() };
+    const clipboard = { writeText: vi.fn().mockResolvedValue(undefined) };
+    const tab = { opener: {}, close: vi.fn(), document: { createElement: () => link, hasFocus: () => true }, navigator: { clipboard } };
+    const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+    Object.defineProperty(globalThis, "window", { configurable: true, value: { open: vi.fn(() => tab) } });
+    try {
+      const url = readyAccess.proof_url;
+      expect(await copyAfterApproval("draft", url, async () => false)).toBeNull();
+      expect(tab.close).toHaveBeenCalledOnce();
+      expect(clipboard.writeText).not.toHaveBeenCalled();
+      expect(link.click).not.toHaveBeenCalled();
+      await copyAfterApproval("draft", url, async () => {
+        expect(clipboard.writeText).not.toHaveBeenCalled();
+        expect(link.click).not.toHaveBeenCalled();
+        return true;
+      });
+      expect(clipboard.writeText).toHaveBeenCalledWith("draft");
+      expect(link.click).toHaveBeenCalledOnce();
+      expect(link.href).toBe(url);
+      expect(tab.opener).toBeNull();
+      clipboard.writeText.mockRejectedValueOnce(new Error("Clipboard denied"));
+      expect(await copyAfterApproval("draft", url, async () => true)).toContain("Select and copy");
+      expect(link.click).toHaveBeenCalledOnce();
+    } finally {
+      if (original) Object.defineProperty(globalThis, "window", original);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+
+  it("renders fresh targets newest first, preserves posted history, and limits earlier approvals to confirmation", async () => {
+    const recent = new Date(Date.now() - 3600_000).toISOString();
+    const earlier = new Date(Date.now() - 72 * 3600_000).toISOString();
+    const result = { checks: 0, checked_at: "", found: false, gone: false, reactions: 0, replies: 0 };
+    const reply: KcReply = { id, revision: 1, status: "needs_review", source_kind: "public_group", source_name: "Group", source_url: readyAccess.proof_url,
+      title: "", post_text: "", context: "", topic: "", draft: "Reply draft", approved_draft: null, promotion: "unknown", job_links: [], evidence: [],
+      delivery_state: null, created_at: recent, synced_at: recent, kind: "reply", snoozed_until: null, results: null, summary: "" };
+    const row = (name: string, published: string | null, changes: Partial<KcReply> = {}): KcReply => ({
+      ...reply, id: name, title: name, post_text: name, results: { ...result, source_published_at: published }, ...changes,
+    });
+    vi.mocked(fetchReplies).mockResolvedValue({ replies: [
+      row("Older live post", earlier), row("Recent incoming comment", recent, { kind: "follow_up" }),
+      row("Expired draft", cutoff, { results: { ...result, source_freshness: "stale", posted_at: recent } }),
+      row("Undated draft", null), row("Earlier approval", null, { status: "approved" }), row("Previous actual post", null, { status: "posted" }),
+    ], actions: [], groups: [{ id: "1", name: "Group", lane: "", status: "joined", url: readyAccess.proof_url, meta: "", stats: { page_access: readyAccess } }], pagePosts: [] });
+    const html = renderToStaticMarkup(await RepliesPage());
+    expect(html).toContain("2 ready to review");
+    expect(html.indexOf("Recent incoming comment")).toBeLessThan(html.indexOf("Older live post"));
+    expect(html).toContain("Facebook comment ·");
+    expect(html).toContain("Facebook post ·");
+    expect(html).not.toContain("Expired draft");
+    expect(html).not.toContain("Undated draft");
+    expect(html).toContain("Previous actual post");
+    const confirm = html.slice(html.indexOf("Confirm earlier replies (1)"), html.indexOf("Weekly Page post") > 0 ? html.indexOf("Weekly Page post") : html.indexOf('id="replies-done"'));
+    expect(confirm).toContain("Earlier approval");
+    expect(confirm).toContain("I posted as Kinetic Clinician");
+    expect(confirm).toContain("Dismiss");
+    expect(confirm).not.toMatch(/Copy and open|Approve, copy|textarea|href="https:\/\/www.facebook/);
+  });
+});
 
 describe("full group inventory filters", () => {
   const group = (id: string, name: string, status: KcPageAccess["status"] = "unknown"): KcGroup => ({ id, name, meta: "Public group", lane: "ems", status: "joined", url: `https://www.facebook.com/groups/${id}/`,

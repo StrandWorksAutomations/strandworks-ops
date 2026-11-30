@@ -3,15 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const rest = vi.hoisted(() => ({ sbSelect: vi.fn(), sbInsert: vi.fn(), sbUpdate: vi.fn(), supabaseConfigured: vi.fn(() => true) }));
 vi.mock("server-only", () => ({}));
 vi.mock("../src/lib/supabase-rest", () => rest);
-import { queueReplyAction } from "../src/lib/kc-replies-data";
+import { countRepliesToReview, queueReplyAction } from "../src/lib/kc-replies-data";
 import { KINETIC_PAGE_ID, pendingDecision, ReplyAccessError, validateReplyAction } from "../src/lib/kc-replies";
 
 const id = "0123456789abcdef01234567";
-const groupReply = { source_kind: "public_group", source_url: "https://www.facebook.com/groups/1/posts/2/" };
+const groupReply = { revision: 1, status: "needs_review", source_kind: "public_group", source_url: "https://www.facebook.com/groups/1/posts/2/", results: { source_published_at: new Date().toISOString() } };
 const action = { id, action: "approve" as const, revision: 1, draft: "Useful answer." };
 const access = { status: "ready", actor_id: KINETIC_PAGE_ID, checked_at: new Date().toISOString(), proof_url: groupReply.source_url, composer_label: "Comment as Kinetic Clinician", note: "" };
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { vi.clearAllMocks(); rest.sbSelect.mockResolvedValue([]); });
 
 describe("reply actions enforce Page access on the server", () => {
   it("persists a deleted-post dismissal and closes the card when the queue is read again", async () => {
@@ -38,8 +38,35 @@ describe("reply actions enforce Page access on the server", () => {
   it("queues an approval only after current group access is read back", async () => {
     rest.sbSelect.mockResolvedValueOnce([groupReply]).mockResolvedValueOnce([{ id: "1", stats: { page_access: access } }]);
     await queueReplyAction(action);
-    expect(rest.sbSelect).toHaveBeenCalledTimes(2);
+    expect(rest.sbSelect).toHaveBeenCalledTimes(3);
     expect(rest.sbInsert).toHaveBeenCalledWith("kc_fb_reply_actions", expect.objectContaining({ item_id: id, action: "approve", draft: "Useful answer." }));
+  });
+  it("rejects expired approvals but records a previously posted reply", async () => {
+    const expired = { ...groupReply, results: { source_published_at: "2020-01-01T00:00:00Z" } };
+    rest.sbSelect.mockResolvedValueOnce([expired]);
+    await expect(queueReplyAction(action)).rejects.toThrow("at least five days old");
+    expect(rest.sbInsert).not.toHaveBeenCalled();
+    rest.sbSelect.mockResolvedValueOnce([expired]).mockResolvedValueOnce([{ id: "1", stats: { page_access: access } }]);
+    await queueReplyAction({ ...action, action: "posted" });
+    expect(rest.sbInsert).toHaveBeenCalledWith("kc_fb_reply_actions", expect.objectContaining({ action: "posted" }));
+  });
+  it("rechecks repeat copies without inserting a second approval and refuses changed revisions", async () => {
+    rest.sbSelect.mockResolvedValueOnce([groupReply]).mockResolvedValueOnce([{ id: "1", stats: { page_access: access } }]);
+    await queueReplyAction(action, true);
+    rest.sbSelect.mockResolvedValueOnce([{ ...groupReply, revision: 2 }]);
+    await expect(queueReplyAction(action, true)).rejects.toThrow("has changed");
+    rest.sbSelect.mockResolvedValueOnce([groupReply]).mockResolvedValueOnce([{ id: "1", stats: { page_access: access } }]).mockResolvedValueOnce([{ id: 5 }]);
+    await expect(queueReplyAction(action, true)).rejects.toThrow("left the review queue");
+    expect(rest.sbInsert).not.toHaveBeenCalled();
+  });
+  it("excludes expired and unverified group items from the Today count", async () => {
+    rest.sbSelect.mockResolvedValueOnce([
+      { ...groupReply, id: "fresh" }, { ...groupReply, id: "unknown", results: null },
+      { ...groupReply, id: "stale", created_at: "2020-01-01T00:00:00Z", results: null },
+      { ...groupReply, id: "snoozed", snoozed_until: new Date(Date.now() + 3600_000).toISOString() },
+      { ...groupReply, id: "dismissed" }, { id: "page", source_kind: "owned_page", created_at: "2020-01-01T00:00:00Z" },
+    ]).mockResolvedValueOnce([{ item_id: "dismissed" }]);
+    expect(await countRepliesToReview()).toBe(2);
   });
   it("accepts a numeric permalink only when it is a verified alias of the checked group", async () => {
     rest.sbSelect.mockResolvedValueOnce([{ ...groupReply, source_url: "https://www.facebook.com/groups/307401089297853/posts/123/" }])

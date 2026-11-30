@@ -35,8 +35,44 @@ export type KcReply = {
   summary: string;
 };
 
-/** What happened after a group reply was posted, from the scan's read-only rechecks. */
-export type KcResults = { checks: number; checked_at: string; found: boolean; gone: boolean; reactions: number; replies: number; page_access?: KcPageAccess; prepared_reply?: string | null; posted_at?: string | null };
+type SourceTiming = {
+  source_freshness?: "recent" | "stale" | "unknown";
+  source_published_at?: string | null;
+  source_expires_at?: string | null;
+};
+/** The source post/comment timing and the results of rechecking the Page's own reply. */
+export type KcResults = SourceTiming & { checks: number; checked_at: string; found: boolean; gone: boolean; reactions: number; replies: number; page_access?: KcPageAccess; prepared_reply?: string | null; posted_at?: string | null };
+
+const GROUP_REPLY_WINDOW = 120 * 3600_000;
+type ReplyTiming = Pick<KcReply, "source_kind" | "created_at"> & { results: SourceTiming | null };
+
+function timestamp(value?: string | null): number {
+  return value && /(?:Z|[+-]\d\d:\d\d)$/.test(value) ? Date.parse(value) : NaN;
+}
+
+/** A first observation proves that a target is old, but only Facebook can establish that it is recent. */
+export function groupReplyAgeIssue(reply: ReplyTiming, now = Date.now()): string | null {
+  if (reply.source_kind !== "public_group") return null;
+  const result = reply.results;
+  const firstSeen = timestamp(reply.created_at);
+  const published = timestamp(result?.source_published_at);
+  const expires = timestamp(result?.source_expires_at);
+  if (result?.source_freshness === "stale" || firstSeen + GROUP_REPLY_WINDOW <= now || published + GROUP_REPLY_WINDOW <= now) {
+    return "The Facebook post or comment is at least five days old.";
+  }
+  const validPublication = Number.isFinite(published) && published <= now;
+  const validDeadline = expires > now && expires <= now + GROUP_REPLY_WINDOW;
+  if (result?.source_freshness !== "unknown" && (!result?.source_expires_at || validDeadline)
+    && (validPublication || (!result?.source_published_at && result?.source_freshness === "recent" && validDeadline))) return null;
+  return "The scan cannot confirm that this Facebook post or comment is under five days old.";
+}
+
+/** Sort conservative relative dates by the earliest possible publication time. */
+export function replySourceOrder(reply: ReplyTiming): number {
+  if (reply.source_kind !== "public_group") return timestamp(reply.created_at) || 0;
+  const published = timestamp(reply.results?.source_published_at);
+  return Number.isFinite(published) ? published : (timestamp(reply.results?.source_expires_at) - GROUP_REPLY_WINDOW) || 0;
+}
 
 export const KINETIC_PAGE_ID = "61595378964295";
 export type KcPageAccess = {
