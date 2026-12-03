@@ -10,7 +10,7 @@ export type FlaggedPost = {
   post_text: string;
   intent: string;
   bot_reason: string;
-  bot_recommendation: FlagDecision;
+  bot_recommendation: FlagDecision | "check_date";
   source_posted_at: string | null;
   flagged_at: string;
 };

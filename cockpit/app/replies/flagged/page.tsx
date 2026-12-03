@@ -22,7 +22,7 @@ function FlagCard({ post, review }: FlagCardData) {
     <p className="meta">Flagged {when(post.flagged_at)}{sourceDate && <> · Facebook showed “{sourceDate}”</>}</p>
     <blockquote className="reply-post">{post.post_text}</blockquote>
     {link && <a href={link} target="_blank" rel="noopener noreferrer">Open original post on Facebook ↗</a>}
-    <p><strong>{post.bot_recommendation === "add" ? "Bot suggests adding" : "Bot suggests skipping"}</strong><br />{post.bot_reason}</p>
+    <p><strong>{{ add: "Bot suggests adding", skip: "Bot suggests skipping", check_date: "Date needs checking" }[post.bot_recommendation]}</strong><br />{post.bot_reason}</p>
     {review ? <div>
       <p><strong>{decisionLabel(review.decision)}</strong> · <span className="meta">{when(review.decided_at)}</span></p>
       {review.notes && <p className="reply-thread"><strong>Your notes</strong><br />{review.notes}</p>}

@@ -86,6 +86,15 @@ it("renders the source, bot reasoning, private notes and both decisions, then sh
   expect(new URLSearchParams(args[1]).get("decision")).toBe("eq.add");
 });
 
+it("labels a missing date separately from the bot's judgment about relevance", async () => {
+  jar.get.mockReturnValue({ value: await createSessionToken() });
+  vi.mocked(sbSelect).mockResolvedValueOnce([{ ...post, source_posted_at: null, bot_recommendation: "check_date" }]);
+  const html = renderToStaticMarkup(await FlaggedPostsPage({ searchParams: Promise.resolve({}) }));
+  expect(html).toContain("Date needs checking");
+  expect(html).not.toContain("Bot suggests skipping");
+  expect(html).toContain("Should add");
+});
+
 it("keeps private cards out of unsigned page requests", async () => {
   await expect(FlaggedPostsPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("NEXT_REDIRECT");
   expect(sbSelect).not.toHaveBeenCalled();
