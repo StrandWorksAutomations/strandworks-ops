@@ -34,7 +34,7 @@ export default async function RepliesPage() {
   const [data, added] = await Promise.all([fetchReplies(), loadAddedForChecking()]);
   if (!data) {
     return <Chrome title="Replies" sub="Kinetic Clinician Facebook replies" active="/replies">
-      <div className="reply-tools"><a href={flagPageHref("waiting")}>Review flagged posts</a></div>
+      <div className="reply-tools"><a href={flagPageHref("recommended")}>Review flagged posts</a></div>
       <VoiceTrainer replies={[]}><TrainVoiceButton />
         <section className="card"><p className="error-text">Replies could not be loaded. Refresh to retry.</p></section>
       </VoiceTrainer>
@@ -67,7 +67,7 @@ export default async function RepliesPage() {
     <Chrome title="Replies" sub={`${usable.length} ready to review · ${blocked.length} held for Page access · synced ${when(synced) || "never"}`} active="/replies">
       <VoiceTrainer replies={trainerReplies}>
       <section className="section">
-        <div className="section-head"><h2>Waiting for you</h2><div className="reply-tools"><a href={flagPageHref("waiting")}>Review flagged posts</a><a href="#reply-statistics-heading">Reply statistics</a><TrainVoiceButton /></div></div>
+        <div className="section-head"><h2>Waiting for you</h2><div className="reply-tools"><a href={flagPageHref("recommended")}>Review flagged posts</a><a href="#reply-statistics-heading">Reply statistics</a><TrainVoiceButton /></div></div>
         <p className="meta">Group replies are posted by hand. Before pasting, use Facebook’s account picture → See all profiles → <a href={PAGE_URL} target="_blank" rel="noopener noreferrer">Kinetic Clinician</a>. The comment box must show the Page’s name.</p>
         {usable.length === 0 ? <p className="meta card">No replies ready to post as Kinetic Clinician. {blocked.length ? "Replies held for group access are below." : "The group scan is scheduled at 8am, 1pm and 7pm."}</p>
           : usable.map((r) => <ReplyCard key={`${r.id}-${r.revision}`} reply={r} pageAccess={replyPageAccess(r, data.groups)} linkRule={replyLinkRule(r, data.groups)} groupAliases={replyGroupIds(r, data.groups)} pendingEdit={pendingReplyEdit(data.actions, r)} waiting={waiting(r.id)} lastResult={lastResult(r.id)} received={sourceTime(r)} />)}

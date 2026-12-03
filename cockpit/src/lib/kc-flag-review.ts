@@ -1,5 +1,5 @@
 export type FlagDecision = "add" | "skip";
-export type FlagView = "waiting" | "reviewed" | "held";
+export type FlagView = "recommended" | "dates" | "waiting" | "reviewed" | "held";
 export const FLAG_NOTES_MAX = 4000;
 export const FLAG_ID = /^[0-9a-f]{24}$/;
 
@@ -13,6 +13,8 @@ export type FlaggedPost = {
   bot_recommendation: FlagDecision | "check_date";
   source_posted_at: string | null;
   flagged_at: string;
+  published_at?: string | null;
+  queue_state?: "recommended" | "date_checks" | "older" | "other";
 };
 
 export type FlagReview = {
@@ -39,7 +41,7 @@ export function flagCursor(value?: string): { time: string; id: string } | null 
 
 export function flagPageHref(view: FlagView, cursor?: string | null): string {
   const q = new URLSearchParams();
-  if (view !== "waiting") q.set("view", view);
+  if (view !== "recommended" || cursor) q.set("view", view);
   if (cursor) q.set("before", cursor);
   return "/replies/flagged" + (q.size ? "?" + q : "");
 }

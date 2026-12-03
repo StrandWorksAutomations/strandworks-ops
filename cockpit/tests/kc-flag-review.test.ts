@@ -60,13 +60,35 @@ it("pages all undecided flags using the full timestamp and ID after cards leave 
   const first = await loadFlagPage("waiting");
   expect(first.cards).toHaveLength(20);
   const q = new URLSearchParams(vi.mocked(sbSelect).mock.calls[0][1]);
-  expect(q.get("kc_fb_flag_reviews")).toBe("is.null");
-  expect(q.get("select")).toContain("kc_fb_flag_reviews()");
+  expect(vi.mocked(sbSelect).mock.calls[0][0]).toBe("kc_fb_flag_review_inbox");
+  expect(q.get("queue_state")).toBeNull();
+  expect(q.get("order")).toBe("flagged_at.desc,id.desc");
   expect(flagCursor(first.next!)).toEqual({ time: stamp, id: batch[19].id });
   await loadFlagPage("waiting", first.next!);
   expect(new URLSearchParams(vi.mocked(sbSelect).mock.calls[1][1]).get("and")).toContain(`flagged_at.eq.${stamp},id.lt.${batch[19].id}`);
   expect(flagCursor(`${stamp})~${id}`)).toBeNull();
   expect(new URL(flagPageHref("reviewed", first.next), origin).searchParams.get("before")).toBe(first.next);
+});
+
+it("defaults to verified recommendations and pages by original publication time across the whole inbox", async () => {
+  jar.get.mockReturnValue({ value: await createSessionToken() });
+  const published = "2026-11-28T16:45:10.765432+00:00";
+  const batch = Array.from({ length: 21 }, (_, ix) => ({ ...post, id: (100 - ix).toString(16).padStart(24, "0"),
+    published_at: published, source_posted_at: published, bot_recommendation: "add", queue_state: "recommended" }));
+  vi.mocked(sbSelect).mockResolvedValueOnce(batch).mockResolvedValueOnce([]);
+  const html = renderToStaticMarkup(await FlaggedPostsPage({ searchParams: Promise.resolve({}) }));
+  expect(html).toContain("<h2>Recommended</h2>");
+  for (const label of ["Posted ", "All flagged", "Date checks", "Should add", "Should not add", "Notes for the bot"]) expect(html).toContain(label);
+  const [table, query] = vi.mocked(sbSelect).mock.calls[0];
+  expect(table).toBe("kc_fb_flag_review_inbox");
+  const q = new URLSearchParams(query);
+  expect(q.get("queue_state")).toBe("eq.recommended");
+  expect(q.get("order")).toBe("published_at.desc,id.desc");
+  expect(q.get("limit")).toBe("21");
+  const cursor = published + "~" + batch[19].id;
+  expect(html).toContain(new URLSearchParams({ before: cursor }).toString());
+  await loadFlagPage("recommended", cursor);
+  expect(new URLSearchParams(vi.mocked(sbSelect).mock.calls[1][1]).get("and")).toContain(`published_at.eq.${published},id.lt.${batch[19].id}`);
 });
 
 it("renders the source, bot reasoning, private notes and both decisions, then shows the worker outcome in history", async () => {
@@ -89,10 +111,19 @@ it("renders the source, bot reasoning, private notes and both decisions, then sh
 it("labels a missing date separately from the bot's judgment about relevance", async () => {
   jar.get.mockReturnValue({ value: await createSessionToken() });
   vi.mocked(sbSelect).mockResolvedValueOnce([{ ...post, source_posted_at: null, bot_recommendation: "check_date" }]);
-  const html = renderToStaticMarkup(await FlaggedPostsPage({ searchParams: Promise.resolve({}) }));
+  const html = renderToStaticMarkup(await FlaggedPostsPage({ searchParams: Promise.resolve({ view: "dates" }) }));
+  expect(new URLSearchParams(vi.mocked(sbSelect).mock.calls[0][1]).get("queue_state")).toBe("eq.date_checks");
   expect(html).toContain("Date needs checking");
   expect(html).not.toContain("Bot suggests skipping");
   expect(html).toContain("Should add");
+});
+
+it("opens old all-flagged pagination bookmarks and labels expired cards without hiding the feedback controls", async () => {
+  jar.get.mockReturnValue({ value: await createSessionToken() });
+  vi.mocked(sbSelect).mockResolvedValueOnce([{ ...post, queue_state: "older" }]);
+  const html = renderToStaticMarkup(await FlaggedPostsPage({ searchParams: Promise.resolve({ before: stamp + "~" + id }) }));
+  for (const label of ["<h2>All flagged", "Outside the five-day window", "Should add", "Should not add"]) expect(html).toContain(label);
+  expect(new URLSearchParams(vi.mocked(sbSelect).mock.calls[0][1]).get("queue_state")).toBeNull();
 });
 
 it("keeps private cards out of unsigned page requests", async () => {

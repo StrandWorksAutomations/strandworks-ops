@@ -14,9 +14,9 @@ export async function signedInForFlagReview(): Promise<boolean> {
 }
 
 export async function loadFlagPage(view: FlagView, before?: string): Promise<FlagPage> {
-  const waiting = view === "waiting";
-  const time = waiting ? "flagged_at" : "decided_at";
-  const key = waiting ? "id" : "flag_id";
+  const pending = view !== "reviewed" && view !== "held";
+  const time = view === "recommended" ? "published_at" : pending ? "flagged_at" : "decided_at";
+  const key = pending ? "id" : "flag_id";
   const q = new URLSearchParams({ order: `${time}.desc,${key}.desc`, limit: String(PAGE_SIZE + 1) });
   const cursor = flagCursor(before);
   const conditions: string[] = [];
@@ -27,10 +27,11 @@ export async function loadFlagPage(view: FlagView, before?: string): Promise<Fla
   }
   if (conditions.length) q.set("and", `(${conditions.join(",")})`);
   let cards: FlagCardData[];
-  if (waiting) {
-    q.set("select", POST_COLUMNS + ",kc_fb_flag_reviews()");
-    q.set("kc_fb_flag_reviews", "is.null");
-    cards = (await sbSelect<FlaggedPost>("kc_fb_flagged_posts", q.toString())).map((post) => ({ post, review: null }));
+  if (pending) {
+    q.set("select", POST_COLUMNS + ",published_at,queue_state");
+    if (view === "recommended") q.set("queue_state", "eq.recommended");
+    if (view === "dates") q.set("queue_state", "eq.date_checks");
+    cards = (await sbSelect<FlaggedPost>("kc_fb_flag_review_inbox", q.toString())).map((post) => ({ post, review: null }));
   } else {
     q.set("select", REVIEW_COLUMNS + `,post:kc_fb_flagged_posts!inner(${POST_COLUMNS})`);
     cards = (await sbSelect<FlagReview & { post: FlaggedPost }>("kc_fb_flag_reviews", q.toString()))
@@ -38,7 +39,9 @@ export async function loadFlagPage(view: FlagView, before?: string): Promise<Fla
   }
   const page = cards.slice(0, PAGE_SIZE);
   const last = page[page.length - 1];
-  return { cards: page, next: cards.length > PAGE_SIZE ? `${last.review?.decided_at ?? last.post.flagged_at}~${last.post.id}` : null };
+  if (cards.length <= PAGE_SIZE) return { cards: page, next: null };
+  const timestamp = view === "recommended" ? last.post.published_at : last.review?.decided_at ?? last.post.flagged_at;
+  return { cards: page, next: `${timestamp}~${last.post.id}` };
 }
 
 export async function loadAddedForChecking(): Promise<FlagPage | null> {
