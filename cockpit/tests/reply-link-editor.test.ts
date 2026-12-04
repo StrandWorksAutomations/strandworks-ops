@@ -4,30 +4,27 @@ import { DRAFT_MAX, pendingReplyEdit, type KcReplyAction } from "../src/lib/kc-r
 
 const link = { label: "Travel opening", url: "https://kineticclinician.com/j/feed/employer/position123", share_url: "https://kineticclinician.com/r/91a723face" };
 const guide = { label: "Guide", url: "https://kineticclinician.com/pay/guide" };
-const add = (draft: string, group = true) => toggleReplyLink(draft, link, group, false);
+const add = (draft: string) => toggleReplyLink(draft, link);
 
 describe("editing the outgoing reply", () => {
-  it("round-trips the owner's exact text and a disclosure added by the editor", () => {
+  it("adds only the links and restores the owner's exact text when removed", () => {
     const prose = "My wording.  \n\nExisting line.\n";
     const added = add(prose);
-    expect(added.draft).toBe(prose + "\nI run Kinetic Clinician.\n" + link.share_url);
-    const both = toggleReplyLink(added.draft, guide, true, added.autoDisclosure);
-    const one = toggleReplyLink(both.draft, link, true, both.autoDisclosure);
-    expect(one.draft).toContain("I run Kinetic Clinician.\n" + guide.url);
-    expect(toggleReplyLink(one.draft, guide, true, one.autoDisclosure).draft).toBe(prose);
+    expect(added.draft).toBe(prose + "\n" + link.share_url);
+    const both = toggleReplyLink(added.draft, guide);
+    const one = toggleReplyLink(both.draft, link);
+    expect(one.draft).toBe(prose + "\n" + guide.url);
+    expect(toggleReplyLink(one.draft, guide).draft).toBe(prose);
   });
   it("preserves existing or manually edited disclosures and text", () => {
     const owner = "I run Kinetic Clinician. Happy to help.";
     const added = add(owner);
-    expect(added.autoDisclosure).toBe(false);
-    expect(toggleReplyLink(added.draft + "\nPS check back.", link, true, false).draft).toBe(owner + "\nPS check back.");
-    const changed = add("Hi").draft.replace("Clinician.", "Clinician and I’ll check in.");
-    expect(toggleReplyLink(changed, link, true, true).draft).toBe("Hi\nI run Kinetic Clinician and I’ll check in.");
-    expect(add("Hi", false).draft).toBe("Hi\n" + link.share_url);
+    expect(toggleReplyLink(added.draft + "\nPS check back.", link).draft).toBe(owner + "\nPS check back.");
+    expect(toggleReplyLink("Hi\nI run Kinetic Clinician.\n" + link.share_url, link).draft).toBe("Hi\nI run Kinetic Clinician.");
   });
   it("finds both equivalent forms and removes duplicates, never URL prefixes", () => {
     const text = "One " + link.url + " and another " + link.share_url + ".\n" + link.url + "4";
-    const result = toggleReplyLink(text, link, false, false).draft;
+    const result = toggleReplyLink(text, link).draft;
     expect(result).toBe("One and another.\n" + link.url + "4");
     expect(containsReplyLink(result, link)).toBe(false);
     expect(containsReplyLink(link.url.replace("https://", "www.") + "/?utm_source=owner", link)).toBe(true);
@@ -53,11 +50,11 @@ describe("editing the outgoing reply", () => {
     expect(add("x".repeat(DRAFT_MAX)).draft).toBe("x".repeat(DRAFT_MAX));
     expect(add("x".repeat(DRAFT_MAX)).error).toContain("4000");
   });
-  it("checks approval separately from editing and requires disclosure for linked group replies", () => {
+  it("checks approval against the group's link rule", () => {
     expect(approvalLinkIssue("I can help, e.g. with pay.", "unknown")).toBeNull();
     expect(approvalLinkIssue(link.share_url, "unknown")).toContain("unconfirmed");
     expect(approvalLinkIssue(link.share_url, "prohibited")).toContain("prohibits");
-    expect(approvalLinkIssue(link.share_url, "allowed")).toContain("I run Kinetic Clinician");
+    expect(approvalLinkIssue(link.share_url, "allowed")).toBeNull();
     expect(approvalLinkIssue(add("Look here").draft, "allowed")).toBeNull();
   });
   it("reads only the exact KC website job route", () => {

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { safeLinks, type KcJobDetail, type KcJobLink, type KcReply } from "@/lib/kc-replies";
 import { containsReplyLink, httpsUrl, shortenReplyLink, sourceIdForLink, toggleReplyLink } from "@/lib/reply-link-editor";
 
-type DraftControls = { draft: string; onDraftChange: (draft: string) => void; disabled?: boolean; group?: boolean };
+type DraftControls = { draft: string; onDraftChange: (draft: string) => void; disabled?: boolean };
 type JobState = { state: "current" | "closed" | "unavailable"; job?: KcJobDetail };
 
 function displayDate(value?: string) {
@@ -76,17 +76,15 @@ function LinkRow({ link, controls, onToggle }: { link: KcJobLink; controls?: Dra
 }
 
 export function JobLinks({ reply, controls }: { reply: Pick<KcReply, "job_links">; controls?: DraftControls }) {
-  const autoDisclosure = useRef(false);
   const [status, setStatus] = useState("");
   const links = [...new Map(safeLinks(reply.job_links).filter(l => httpsUrl(l.url)).map(l => [l.url, l])).values()];
   if (!links.length) return null;
   function toggle(link: KcJobLink) {
     if (!controls || controls.disabled) return;
     const wasIncluded = containsReplyLink(controls.draft, link);
-    const result = toggleReplyLink(controls.draft, link, !!controls.group, autoDisclosure.current);
+    const result = toggleReplyLink(controls.draft, link);
     if (result.error) { setStatus(result.error); return; }
-    setStatus(wasIncluded ? "Link removed from the reply." : result.autoDisclosure && !autoDisclosure.current ? "Link and Kinetic Clinician disclosure added to the reply." : "Link added to the reply.");
-    autoDisclosure.current = result.autoDisclosure;
+    setStatus(wasIncluded ? "Link removed from the reply." : "Link added to the reply.");
     controls.onDraftChange(result.draft);
   }
   return <div className="reply-jobs">

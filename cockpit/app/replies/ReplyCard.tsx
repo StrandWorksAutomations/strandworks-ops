@@ -150,7 +150,7 @@ export function ReplyCard({ reply, pageAccess, linkRule = { policy: "unknown", n
       <label className="meta reply-label" htmlFor={`draft-${reply.id}`}>{approved && !edited ? "Approved reply" : "Suggested reply"}</label>
       <textarea ref={field} id={`draft-${reply.id}`} className="answer-input reply-draft" value={draft} maxLength={DRAFT_MAX} rows={7}
         readOnly={finished || busy} onChange={(e) => changeDraft(e.target.value)} />
-      <JobLinks reply={reply} controls={{ draft, onDraftChange: changeDraft, disabled: finished || busy, group: manual }} />
+      <JobLinks reply={reply} controls={{ draft, onDraftChange: changeDraft, disabled: finished || busy }} />
       {needsContextCheck && <label className="reply-label"><input type="checkbox" checked={contextChecked} disabled={busy || !draft.trim()}
         onChange={(event) => setContextChecked(event.target.checked)} /> I checked the original post and the facts in this reply.</label>}
       {linkIssue && <p className="meta" role="status">{linkIssue}</p>}

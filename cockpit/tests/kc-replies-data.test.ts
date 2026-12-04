@@ -102,16 +102,19 @@ describe("reply actions enforce Page access on the server", () => {
     expect(rest.sbSelect).toHaveBeenCalledTimes(1);
     expect(rest.sbInsert).toHaveBeenCalledTimes(1);
   });
-  it("keeps a linked draft editable while enforcing the current group rule and disclosure on approval", async () => {
+  it("approves a linked Page reply using the group rule and verified composer", async () => {
     const draft = "See https://kineticclinician.com/jobs/.";
     await queueReplyAction({ ...action, action: "save", draft });
-    for (const [policy, reason] of [["prohibited", "prohibits"], ["unknown", "unconfirmed"], ["allowed", "disclose"]]) {
+    for (const [policy, reason] of [["prohibited", "prohibits"], ["unknown", "unconfirmed"]]) {
       rest.sbSelect.mockResolvedValueOnce([groupReply]).mockResolvedValueOnce([{ id: "1", stats: { promotion: policy, page_access: access } }]);
-      await expect(queueReplyAction({ ...action, draft })).rejects.toThrow(reason === "disclose" ? /I run Kinetic Clinician/ : reason);
+      await expect(queueReplyAction({ ...action, draft })).rejects.toThrow(reason);
     }
+    rest.sbSelect.mockResolvedValueOnce([groupReply]).mockResolvedValueOnce([{ id: "1", stats: { promotion: "allowed" } }]);
+    await expect(queueReplyAction({ ...action, draft })).rejects.toThrow("access to comment");
     expect(rest.sbInsert).toHaveBeenCalledTimes(1);
     rest.sbSelect.mockResolvedValueOnce([groupReply]).mockResolvedValueOnce([{ id: "1", stats: { promotion: "allowed", page_access: access } }]);
-    await queueReplyAction({ ...action, draft: "I run Kinetic Clinician. " + draft });
+    await queueReplyAction({ ...action, draft });
+    expect(rest.sbInsert).toHaveBeenLastCalledWith("kc_fb_reply_actions", expect.objectContaining({ action: "approve", draft }));
     expect(rest.sbInsert).toHaveBeenCalledTimes(2);
   });
 });
